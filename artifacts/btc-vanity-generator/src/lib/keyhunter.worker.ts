@@ -61,7 +61,7 @@ self.onmessage = async (event) => {
   if (msg.type !== 'scan') return;
 
   stopped = false;
-  const { startHex, endHex, chain = 'btc', autoBlock = false } = msg;
+  const { startHex, endHex, chain = 'btc', autoBlock = false, workerIndex = 0 } = msg;
   const isEvm = chain && chain !== 'btc' && chain !== 'bitcoin';
   
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
@@ -122,7 +122,8 @@ self.onmessage = async (event) => {
         self.postMessage({ 
           type: "progress", 
           speed: Math.floor((attempts / elapsedMs) * 1000), 
-          currentKeyHex: i.toString(16) 
+          currentKeyHex: i.toString(16),
+          workerIndex
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
       }
