@@ -205,6 +205,8 @@ function Home() {
 
   const [rangeStart, setRangeStart] = useState(() => initialResume?.startHex ?? '');
   const [rangeEnd, setRangeEnd] = useState(() => initialResume?.endHex ?? '');
+  const [fullRangeStart, setFullRangeStart] = useState(() => initialResume?.startHex ?? '');
+  const [fullRangeEnd, setFullRangeEnd] = useState(() => initialResume?.endHex ?? '');
   const [continuationOriginStart, setContinuationOriginStart] = useState(() => initialResume?.startHex ?? '');
   const [continuationBatchSize, setContinuationBatchSize] = useState(() => initialResume?.batchSize ?? '');
   const [canContinueRange, setCanContinueRange] = useState(Boolean(initialResume));
@@ -234,6 +236,34 @@ function Home() {
   const autoContinueRangeRef = useRef(false);
 
   const searching = searchStatus === 'running' || searchStatus === 'stopping';
+
+  const applyRangePreset = (parts: number, partIndex: number) => {
+    const fullStart = parseRangeHex(fullRangeStart);
+    const fullEnd = parseRangeHex(fullRangeEnd);
+    if (fullStart === null || fullEnd === null || fullStart > fullEnd) {
+      setNotice('Enter a valid full range first, then choose a range preset.');
+      return;
+    }
+    const total = fullEnd - fullStart + 1n;
+    const nextStart = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
+    const nextEnd = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
+    const width = Math.max(fullRangeStart.length, fullRangeEnd.length);
+    setRangeStart(formatRangeHex(nextStart, width));
+    setRangeEnd(formatRangeHex(nextEnd, width));
+    setCanContinueRange(false);
+    setNotice('');
+  };
+
+  const selectedRangeStats = (() => {
+    const fullSize = getRangeSize(fullRangeStart, fullRangeEnd);
+    const selectedSize = getRangeSize(rangeStart, rangeEnd);
+    if (fullSize === null || selectedSize === null || selectedSize > fullSize) {
+      return { percent: '—', keys: 'Enter valid hex bounds' };
+    }
+    const percent = Number((selectedSize * 10000n) / fullSize) / 100;
+    const exponent = selectedSize.toString(2).length - 1;
+    return { percent: `${percent.toFixed(2)}%`, keys: `~2^${exponent} keys` };
+  })();
   const historyPageSize = 100;
   const getCandidateAddress = (record: GeneratedCandidateRecord) =>
     generatedOnly
@@ -736,11 +766,26 @@ function Home() {
                 <div className="range-fields">
                   <div>
                     <label className="field-label">Low private-key bound (hex)</label>
-                    <input className="range-input" disabled={searching} value={rangeStart} onChange={(event) => { clearResumePreference(); setRangeStart(event.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 64)); }} placeholder="000000… (start)" />
+                    <input className="range-input" disabled={searching} value={rangeStart} onChange={(event) => { const value = event.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 64); clearResumePreference(); setRangeStart(value); setFullRangeStart(value); setCanContinueRange(false); }} placeholder="000000… (start)" />
                   </div>
                   <div>
                     <label className="field-label">High private-key bound (hex)</label>
-                    <input className="range-input" disabled={searching} value={rangeEnd} onChange={(event) => { clearResumePreference(); setRangeEnd(event.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 64)); }} placeholder="000000… (end)" />
+                    <input className="range-input" disabled={searching} value={rangeEnd} onChange={(event) => { const value = event.target.value.replace(/[^0-9a-f]/gi, '').slice(0, 64); clearResumePreference(); setRangeEnd(value); setFullRangeEnd(value); setCanContinueRange(false); }} placeholder="000000… (end)" />
+                  </div>
+                </div>
+                <div className="generator-range-presets" aria-label="Custom range presets">
+                  <div className="generator-range-summary">
+                    <strong>{selectedRangeStats.percent}</strong>
+                    <span>{selectedRangeStats.keys}</span>
+                  </div>
+                  <div className="generator-range-buttons">
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(2, 0)}>1st Half</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(2, 1)}>2nd Half</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(4, 0)}>Q1</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(4, 1)}>Q2</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(4, 2)}>Q3</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(4, 3)}>Q4</button>
+                    <button type="button" disabled={searching} onClick={() => applyRangePreset(1, 0)}>↶ Full</button>
                   </div>
                 </div>
                 <label className="confirm-row">
