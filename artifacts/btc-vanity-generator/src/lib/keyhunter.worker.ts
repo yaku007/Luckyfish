@@ -123,6 +123,7 @@ self.onmessage = async (event) => {
           type: "progress", 
           speed: Math.floor((attempts / elapsedMs) * 1000), 
           currentKeyHex: i.toString(16),
+          blockEnd: currentEnd.toString(16),
           workerIndex
         });
         await new Promise((resolve) => setTimeout(resolve, 0));
@@ -131,7 +132,7 @@ self.onmessage = async (event) => {
 
     if (found) return;
 
-    self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16) });
+    self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16), workerIndex });
 
     if (autoBlock) {
       currentStart = currentEnd + 1n;
