@@ -6,6 +6,8 @@ import './bitcoin-range-lookup.css';
 export default function BitcoinPuzzlePage() {
   const [startHex, setStartHex] = useState('1');
   const [endHex, setEndHex] = useState('100000');
+  const [fullStartHex, setFullStartHex] = useState('1');
+  const [fullEndHex, setFullEndHex] = useState('100000');
   const [chain, setChain] = useState<MultiChainName>('btc');
   const [numThreads, setNumThreads] = useState<number>(4);
   const [autoBlock, setAutoBlock] = useState<boolean>(true); // 🛠️ خيار البلوكات الأوتوماتيكية
@@ -19,6 +21,52 @@ export default function BitcoinPuzzlePage() {
   const [searching, setSearching] = useState(false);
 
   const workersRef = useRef<Worker[]>([]);
+
+  function cleanHex(value: string) {
+    return value.trim().replace(/^0x/i, '');
+  }
+
+  function formatHex(value: bigint, width: number) {
+    return value.toString(16).padStart(width, '0');
+  }
+
+  function applyRangePreset(parts: number, partIndex: number) {
+    try {
+      const fullStart = BigInt(`0x${cleanHex(fullStartHex)}`);
+      const fullEnd = BigInt(`0x${cleanHex(fullEndHex)}`);
+      const total = fullEnd - fullStart + 1n;
+      if (total <= 0n) return;
+
+      const start = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
+      const end = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
+      const width = Math.max(cleanHex(fullStartHex).length, cleanHex(fullEndHex).length);
+      setStartHex(formatHex(start, width));
+      setEndHex(formatHex(end, width));
+    } catch {
+      setNotice('Enter valid hexadecimal range values before choosing a preset.');
+    }
+  }
+
+  function getRangeStats() {
+    try {
+      const fullStart = BigInt(`0x${cleanHex(fullStartHex)}`);
+      const fullEnd = BigInt(`0x${cleanHex(fullEndHex)}`);
+      const selectedStart = BigInt(`0x${cleanHex(startHex)}`);
+      const selectedEnd = BigInt(`0x${cleanHex(endHex)}`);
+      const fullTotal = fullEnd - fullStart + 1n;
+      const selectedTotal = selectedEnd - selectedStart + 1n;
+      if (fullTotal <= 0n || selectedTotal <= 0n || selectedStart < fullStart || selectedEnd > fullEnd) {
+        return { percent: '—', keys: 'Invalid range' };
+      }
+      const exponent = selectedTotal.toString(2).length - 1;
+      return {
+        percent: `${(Number(selectedTotal * 10000n / fullTotal) / 100).toFixed(2)}%`,
+        keys: `~2^${exponent} keys`,
+      };
+    } catch {
+      return { percent: '—', keys: 'Enter valid hex values' };
+    }
+  }
 
   function handleSearch(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -153,7 +201,7 @@ export default function BitcoinPuzzlePage() {
               <input
                 type="text"
                 value={startHex}
-                onChange={(e) => setStartHex(e.target.value)}
+                onChange={(e) => { setStartHex(e.target.value); setFullStartHex(e.target.value); }}
                 disabled={searching}
                 required
                 style={{ width: '100%', minHeight: '42px', padding: '0 10px', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))', borderRadius: '8px', border: '1px solid hsl(var(--border))' }}
@@ -164,11 +212,27 @@ export default function BitcoinPuzzlePage() {
               <input
                 type="text"
                 value={endHex}
-                onChange={(e) => setEndHex(e.target.value)}
+                onChange={(e) => { setEndHex(e.target.value); setFullEndHex(e.target.value); }}
                 disabled={searching}
                 required
                 style={{ width: '100%', minHeight: '42px', padding: '0 10px', background: 'hsl(var(--background))', color: 'hsl(var(--foreground))', borderRadius: '8px', border: '1px solid hsl(var(--border))' }}
               />
+            </div>
+          </div>
+
+          <div className="puzzle-range-presets" aria-label="Range presets">
+            <div className="puzzle-range-summary">
+              <strong>{getRangeStats().percent}</strong>
+              <span>{getRangeStats().keys}</span>
+            </div>
+            <div className="puzzle-range-buttons">
+              <button type="button" onClick={() => applyRangePreset(2, 0)} disabled={searching}>1st Half</button>
+              <button type="button" onClick={() => applyRangePreset(2, 1)} disabled={searching}>2nd Half</button>
+              <button type="button" onClick={() => applyRangePreset(4, 0)} disabled={searching}>Q1</button>
+              <button type="button" onClick={() => applyRangePreset(4, 1)} disabled={searching}>Q2</button>
+              <button type="button" onClick={() => applyRangePreset(4, 2)} disabled={searching}>Q3</button>
+              <button type="button" onClick={() => applyRangePreset(4, 3)} disabled={searching}>Q4</button>
+              <button type="button" onClick={() => applyRangePreset(1, 0)} disabled={searching}>↶ Full</button>
             </div>
           </div>
 
