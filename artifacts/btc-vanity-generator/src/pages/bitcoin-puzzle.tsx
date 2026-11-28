@@ -22,6 +22,7 @@ export default function BitcoinPuzzlePage() {
   const [searching, setSearching] = useState(false);
   const [savedSession, setSavedSession] = useState<any>(null);
   const cursorsRef = useRef<string[]>([]);
+  const chunkEndsRef = useRef<string[]>([]);
 
   const workersRef = useRef<Worker[]>([]);
 
@@ -127,7 +128,8 @@ export default function BitcoinPuzzlePage() {
             return { start: chunkStart, end: i === workerCount - 1 ? endBig : chunkStart + chunkSize - 1n };
           });
       cursorsRef.current = chunks.map(chunk => chunk.start.toString(16));
-      const sessionBase = { startHex: scanStart, endHex: scanEnd, chain: scanChain, autoBlock: scanAutoBlock, chunkEnds: chunks.map(chunk => chunk.end.toString(16)), cursors: cursorsRef.current, timestamp: Date.now(), completed: false };
+      chunkEndsRef.current = chunks.map(chunk => chunk.end.toString(16));
+      const sessionBase = { startHex: scanStart, endHex: scanEnd, chain: scanChain, autoBlock: scanAutoBlock, chunkEnds: chunkEndsRef.current, cursors: cursorsRef.current, timestamp: Date.now(), completed: false };
       void saveSearchProgress('bitcoin_puzzle_state', sessionBase);
 
       for (let i = 0; i < chunks.length; i++) {
@@ -147,10 +149,16 @@ export default function BitcoinPuzzlePage() {
             setKeysPerSec(totalSpeed);
             setCurrentKey(message.currentKeyHex);
             setNotice('Scanning Database...');
-            cursorsRef.current[message.workerIndex ?? i] = message.currentKeyHex;
-            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], timestamp: Date.now() });
+            const workerIndex = message.workerIndex ?? i;
+            cursorsRef.current[workerIndex] = message.currentKeyHex;
+            if (message.blockEnd) chunkEndsRef.current[workerIndex] = message.blockEnd;
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], chunkEnds: [...chunkEndsRef.current], timestamp: Date.now() });
           } else if (message.type === 'block_done') {
-            // 🛠️ كيتحدث البلوك اللي كيتقلب فيه دابا
+            // Save the next block cursor so auto-block scans can resume accurately.
+            const workerIndex = message.workerIndex ?? i;
+            cursorsRef.current[workerIndex] = (BigInt('0x' + message.blockEnd) + 1n).toString(16);
+            chunkEndsRef.current[workerIndex] = message.blockEnd;
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], chunkEnds: [...chunkEndsRef.current], timestamp: Date.now() });
             setCurrentBlock(`Block: ${message.blockStart} → ${message.blockEnd}`);
           } else if (message.type === 'found') {
             setMatch(message.result);
