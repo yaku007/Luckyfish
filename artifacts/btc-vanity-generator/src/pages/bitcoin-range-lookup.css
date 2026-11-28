@@ -257,3 +257,40 @@
   .puzzle-resume-notice { align-items: stretch; }
   .puzzle-resume-notice button { width: 100%; }
 }
+
+
+/* Keep long hexadecimal telemetry values inside the mobile viewport. */
+.puzzle-live-telemetry {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+  overflow: hidden;
+}
+
+.puzzle-live-telemetry,
+.puzzle-live-telemetry * {
+  min-width: 0;
+  max-width: 100%;
+  box-sizing: border-box;
+}
+
+.puzzle-live-telemetry span {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
+
+.puzzle-live-telemetry > div {
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
+
+.puzzle-live-telemetry code {
+  display: block;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-all;
+}
