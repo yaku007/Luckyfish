@@ -1,6 +1,7 @@
-import { useRef, useState, type FormEvent } from 'react';
+import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Zap, Sparkles } from 'lucide-react';
 import { MULTI_CHAIN_OPTIONS, type MultiChainName } from '@/lib/multichain';
+import { getSearchProgress, saveSearchProgress } from '@/lib/persistence';
 import './bitcoin-range-lookup.css';
 
 export default function BitcoinPuzzlePage() {
@@ -19,8 +20,18 @@ export default function BitcoinPuzzlePage() {
   const [match, setMatch] = useState<any>(null);
   const [notice, setNotice] = useState('');
   const [searching, setSearching] = useState(false);
+  const [savedSession, setSavedSession] = useState<any>(null);
+  const cursorsRef = useRef<string[]>([]);
 
   const workersRef = useRef<Worker[]>([]);
+
+  useEffect(() => {
+    let mounted = true;
+    void getSearchProgress('bitcoin_puzzle_state').then((data) => {
+      if (mounted && data && data.cursors?.length && !data.completed) setSavedSession(data);
+    });
+    return () => { mounted = false; };
+  }, []);
 
   function cleanHex(value: string) {
     return value.trim().replace(/^0x/i, '');
@@ -68,7 +79,7 @@ export default function BitcoinPuzzlePage() {
     }
   }
 
-  function handleSearch(event: FormEvent<HTMLFormElement>) {
+  function handleSearch(event: FormEvent<HTMLFormElement>, resume?: any) {
     event.preventDefault();
     
     if (searching) {
@@ -87,27 +98,41 @@ export default function BitcoinPuzzlePage() {
     setStatus('Running');
     setMatch(null);
     setKeysPerSec(0);
-    setCurrentKey(startHex);
-    setCurrentBlock(`Block: ${startHex} → ${endHex}`);
+    const scanStart = resume?.startHex || startHex;
+    const scanEnd = resume?.endHex || endHex;
+    const scanChain = resume?.chain || chain;
+    const scanAutoBlock = resume?.autoBlock ?? autoBlock;
+    setCurrentKey(scanStart);
+    setCurrentBlock(`Block: ${scanStart} → ${scanEnd}`);
     setNotice('Fetching addresses...');
 
     try {
-      const startBig = BigInt(`0x${startHex.trim().replace(/^0x/i, '')}`);
-      const endBig = BigInt(`0x${endHex.trim().replace(/^0x/i, '')}`);
+      const startBig = BigInt(`0x${scanStart.trim().replace(/^0x/i, '')}`);
+      const endBig = BigInt(`0x${scanEnd.trim().replace(/^0x/i, '')}`);
       const totalKeys = endBig - startBig + 1n;
 
       if (totalKeys <= 0n) throw new Error("End must be >= Start");
 
-      const chunkSize = totalKeys / BigInt(numThreads);
+      const workerCount = Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
+      const chunkSize = totalKeys / BigInt(workerCount);
       
       let totalSpeed = 0;
       let finishedWorkers = 0;
       const speedMap = new Map<Worker, number>();
 
-      for (let i = 0; i < numThreads; i++) {
-        const chunkStart = startBig + BigInt(i) * chunkSize;
-        let chunkEnd = chunkStart + chunkSize - 1n;
-        if (i === numThreads - 1) chunkEnd = endBig;
+      const chunks = resume?.cursors?.length
+        ? resume.cursors.map((cursor: string, i: number) => ({ start: BigInt('0x' + cursor), end: BigInt('0x' + resume.chunkEnds[i]) }))
+        : Array.from({ length: workerCount }, (_, i) => {
+            const chunkStart = startBig + BigInt(i) * chunkSize;
+            return { start: chunkStart, end: i === workerCount - 1 ? endBig : chunkStart + chunkSize - 1n };
+          });
+      cursorsRef.current = chunks.map(chunk => chunk.start.toString(16));
+      const sessionBase = { startHex: scanStart, endHex: scanEnd, chain: scanChain, autoBlock: scanAutoBlock, chunkEnds: chunks.map(chunk => chunk.end.toString(16)), cursors: cursorsRef.current, timestamp: Date.now(), completed: false };
+      void saveSearchProgress('bitcoin_puzzle_state', sessionBase);
+
+      for (let i = 0; i < chunks.length; i++) {
+        const chunkStart = chunks[i].start;
+        const chunkEnd = chunks[i].end;
 
         const worker = new Worker(new URL('../lib/keyhunter.worker.ts', import.meta.url), { type: 'module' });
         workersRef.current.push(worker);
@@ -122,6 +147,8 @@ export default function BitcoinPuzzlePage() {
             setKeysPerSec(totalSpeed);
             setCurrentKey(message.currentKeyHex);
             setNotice('Scanning Database...');
+            cursorsRef.current[message.workerIndex ?? i] = message.currentKeyHex;
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], timestamp: Date.now() });
           } else if (message.type === 'block_done') {
             // 🛠️ كيتحدث البلوك اللي كيتقلب فيه دابا
             setCurrentBlock(`Block: ${message.blockStart} → ${message.blockEnd}`);
@@ -129,12 +156,14 @@ export default function BitcoinPuzzlePage() {
             setMatch(message.result);
             setStatus('Found');
             setSearching(false);
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, completed: true, timestamp: Date.now() });
             setNotice(`🎯 Match found: ${message.result.address}`);
             workersRef.current.forEach(w => w.terminate());
             workersRef.current = [];
           } else if (message.type === 'exhausted') {
             finishedWorkers++;
-            if (finishedWorkers === numThreads) {
+            if (finishedWorkers === chunks.length) {
+              void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, completed: true, timestamp: Date.now() });
               setStatus('Exhausted');
               setSearching(false);
               setNotice('Range fully scanned. No match found in database.');
@@ -154,8 +183,9 @@ export default function BitcoinPuzzlePage() {
           type: 'scan',
           startHex: chunkStart.toString(16),
           endHex: chunkEnd.toString(16),
-          chain,
-          autoBlock,
+          chain: scanChain,
+          autoBlock: scanAutoBlock,
+          workerIndex: i,
         });
       }
     } catch (err: any) {
@@ -278,6 +308,22 @@ export default function BitcoinPuzzlePage() {
           </div>
         </form>
 
+        {savedSession && !searching && (
+          <div className="puzzle-resume-notice">
+            <span>Saved scan session found. Resume from your last saved progress?</span>
+            <button type="button" onClick={() => {
+              setStartHex(savedSession.startHex);
+              setFullStartHex(savedSession.startHex);
+              setEndHex(savedSession.endHex);
+              setFullEndHex(savedSession.endHex);
+              setChain(savedSession.chain || 'btc');
+              setAutoBlock(Boolean(savedSession.autoBlock));
+              const resumeData = savedSession;
+              setSavedSession(null);
+              handleSearch({ preventDefault() {} } as FormEvent<HTMLFormElement>, resumeData);
+            }}>Resume Scan</button>
+          </div>
+        )}
         {notice && <p style={{ marginTop: '10px', fontSize: '12px', color: '#ffbd72' }}>{notice}</p>}
       </section>
 
