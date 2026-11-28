@@ -446,3 +446,83 @@ h1 { font-family:var(--app-font-display); letter-spacing:-.065em; font-size:clam
     overflow-wrap: anywhere;
   }
 }
+
+
+/* Generator custom-range presets, matching the Bitcoin Puzzle range controls. */
+.generator-range-presets {
+  display: grid;
+  gap: 10px;
+  margin: 14px 0 16px;
+  min-width: 0;
+}
+
+.generator-range-summary {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+  min-height: 38px;
+}
+
+.generator-range-summary strong {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 78px;
+  min-height: 38px;
+  padding: 0 13px;
+  border-radius: 9px;
+  background: #1671e8;
+  color: #fff;
+  font-size: 17px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+}
+
+.generator-range-summary span {
+  color: hsl(var(--muted-foreground));
+  font-size: 14px;
+  font-family: var(--app-font-mono);
+}
+
+.generator-range-buttons {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 7px;
+}
+
+.generator-range-buttons button {
+  min-height: 38px;
+  padding: 0 11px;
+  border: 1px solid hsl(var(--border));
+  border-radius: 8px;
+  background: hsl(var(--background));
+  color: hsl(var(--muted-foreground));
+  font-size: 13px;
+  font-weight: 650;
+  cursor: pointer;
+  transition: border-color .15s ease, background .15s ease, color .15s ease;
+}
+
+.generator-range-buttons button:hover:not(:disabled) {
+  border-color: #1671e8;
+  background: rgba(22, 113, 232, .08);
+  color: hsl(var(--foreground));
+}
+
+.generator-range-buttons button:last-child {
+  border-color: #3982bd;
+  color: #3982bd;
+}
+
+.generator-range-buttons button:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+
+@media (max-width: 520px) {
+  .generator-range-buttons { gap: 6px; }
+  .generator-range-buttons button { min-height: 36px; padding: 0 9px; font-size: 12px; }
+  .generator-range-summary span { font-size: 13px; }
+}
