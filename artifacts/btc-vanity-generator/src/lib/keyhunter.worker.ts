@@ -62,37 +62,15 @@ self.onmessage = async (event) => {
   if (msg.type !== 'scan') return;
 
   stopped = false;
-  const { startHex, endHex, chain = 'btc', autoBlock = false, workerIndex = 0 } = msg;
+  const { startHex, endHex, chain = 'btc', autoBlock = false, workerIndex = 0, addresses } = msg;
   const isEvm = chain && chain !== 'btc' && chain !== 'bitcoin';
   
+  // 🛠️ العناوين واصلة ديريكت من الصفحة
+  const dbAddresses = new Set(addresses.map((a: string) => isEvm ? a.toLowerCase() : a));
+
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
   let currentEnd = BigInt(`0x${endHex.replace(/^0x/i, "")}`);
   const blockSize = currentEnd - currentStart + 1n;
-
-  self.postMessage({ type: 'started', workerIndex }); // 🛠️ باش نعرفو أنو بدا
-
-  // 🛠️ جلب العناوين مع Timeout باش ما يعلقش
-  let dbAddresses: Set<string> = new Set();
-  try {
-    const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 ثانية حد أقصى
-    
-    const response = await fetch('/api/get-all-addresses', { signal: controller.signal });
-    clearTimeout(timeoutId);
-
-    const data = await response.json();
-    if (data.addresses && Array.isArray(data.addresses)) {
-      dbAddresses = new Set(data.addresses.map((a: string) => isEvm ? a.toLowerCase() : a));
-    }
-  } catch (err: any) {
-    self.postMessage({ type: 'error', message: `Failed to fetch addresses: ${err.message}` });
-    return;
-  }
-
-  if (dbAddresses.size === 0) {
-    self.postMessage({ type: 'error', message: 'No addresses in database. Run seed first.' });
-    return;
-  }
 
   let attempts = 0;
   const startedAt = Date.now();
