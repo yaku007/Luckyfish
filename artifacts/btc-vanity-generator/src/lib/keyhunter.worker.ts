@@ -66,6 +66,7 @@ self.onmessage = async (event) => {
   
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
   let currentEnd = BigInt(`0x${endHex.replace(/^0x/i, "")}`);
+  const assignedEnd = currentEnd;
   const blockSize = currentEnd - currentStart + 1n;
 
   // 🛠️ جلب العناوين
@@ -134,11 +135,13 @@ self.onmessage = async (event) => {
 
     self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16), workerIndex });
 
-    if (autoBlock) {
+    if (autoBlock && currentEnd < assignedEnd) {
       currentStart = currentEnd + 1n;
-      currentEnd = currentStart + blockSize - 1n;
+      const proposedEnd = currentStart + blockSize - 1n;
+      currentEnd = proposedEnd > assignedEnd ? assignedEnd : proposedEnd;
       await new Promise((resolve) => setTimeout(resolve, 50));
     } else {
+      // The worker has reached its assigned range boundary; never scan past it.
       self.postMessage({ type: 'exhausted' });
       return;
     }
