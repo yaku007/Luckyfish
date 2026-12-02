@@ -478,6 +478,20 @@ function Home() {
       setNotice('Enter a valid low/high range before generating addresses.');
       return;
     }
+    if (generateOnly) {
+      const originalStart = parseRangeHex(fullRangeStart);
+      const originalEnd = parseRangeHex(fullRangeEnd);
+      const selectedStart = parseRangeHex(rangeStart);
+      const selectedEnd = parseRangeHex(rangeEnd);
+      if (
+        originalStart === null || originalEnd === null ||
+        selectedStart === null || selectedEnd === null ||
+        selectedStart < originalStart || selectedEnd > originalEnd
+      ) {
+        setNotice('The selected range must stay inside the original Low/High bounds.');
+        return;
+      }
+    }
     if (generateOnly && candidateRecords.length >= MAX_RECORDED_RANGE_CANDIDATES) {
       setSearchStatus('limit');
       setNotice(`The ${MAX_RECORDED_RANGE_CANDIDATES.toLocaleString()}-row display limit has been reached. Edit the range to start a new list.`);
