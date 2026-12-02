@@ -3,11 +3,14 @@ import { CheckCircle2, Play, ShieldCheck, XCircle, KeyRound } from 'lucide-react
 import { runPlutusSelfTest, type PlutusSelfTestResult } from '@/lib/plutus-self-test';
 
 const PUBLIC_TEST_PRIVATE_KEY = '0000000000000000000000000000000000000000000000000000000000000001';
+const SELF_TEST_API_URL = (import.meta.env.VITE_SELF_TEST_API_URL || 'https://luckyfish-self-test-cloud.yakusage007.workers.dev').replace(/\\/$/, '');
 
 export default function SelfTestPage() {
   const [results, setResults] = useState<PlutusSelfTestResult[]>([]);
   const [running, setRunning] = useState(false);
   const [message, setMessage] = useState('Ready. Run the fixed Plutus cryptography test vectors.');
+  const [databaseMessage, setDatabaseMessage] = useState('Database check not run yet.');
+  const [databaseChecking, setDatabaseChecking] = useState(false);
 
   const startTest = async () => {
     setRunning(true);
@@ -31,6 +34,30 @@ export default function SelfTestPage() {
     }
   };
 
+  const checkDatabase = async () => {
+    setDatabaseChecking(true);
+    setDatabaseMessage('Checking Cloudflare connection to the existing address database…');
+    try {
+      const response = await fetch(`${SELF_TEST_API_URL}/api/test/database-check`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+      });
+      const result = await response.json();
+      if (!response.ok || !result.connected) {
+        throw new Error(result.error || `Database check failed (HTTP ${response.status}).`);
+      }
+      setDatabaseMessage(
+        result.fixture_found
+          ? 'Cloudflare connected to the repo database. The fixed public test address was found.'
+          : 'Cloudflare connected to the repo database. The fixed public test address was not found.'
+      );
+    } catch (error) {
+      setDatabaseMessage(error instanceof Error ? error.message : 'Could not check the database connection.');
+    } finally {
+      setDatabaseChecking(false);
+    }
+  };
+
   const allPassed = results.length > 0 && results.every((result) => result.passed);
 
   return (
@@ -40,7 +67,7 @@ export default function SelfTestPage() {
         <h1>Self-test</h1>
         <p className="intro-copy">
           Verifies the Plutus Bitcoin address pipeline against one fixed, public test vector.
-          It does not search for private keys, scan wallets, or connect to an address database.
+          The database check uses Cloudflare and the existing repo API with that same fixed test address only.
         </p>
       </section>
 
@@ -101,6 +128,15 @@ export default function SelfTestPage() {
               <Play aria-hidden="true" size={16} />
               {running ? 'Running…' : 'Run Plutus Test'}
             </button>
+            <button
+              className="small-button"
+              type="button"
+              onClick={checkDatabase}
+              disabled={databaseChecking}
+              data-testid="button-check-database"
+            >
+              {databaseChecking ? 'Checking database…' : 'Check Cloudflare + Database'}
+            </button>
             {results.length > 0 && (
               <span role="status" style={{ display: 'inline-flex', alignItems: 'center', gap: '6px', fontSize: '13px' }}>
                 {allPassed ? <CheckCircle2 size={16} /> : <XCircle size={16} />}
@@ -110,6 +146,7 @@ export default function SelfTestPage() {
           </div>
 
           <p role="status" className="subhead">{message}</p>
+          <p role="status" className="subhead" style={{ marginTop: '8px' }}>{databaseMessage}</p>
 
           {results.length > 0 && (
             <div style={{ display: 'grid', gap: '12px', marginTop: '16px' }}>
