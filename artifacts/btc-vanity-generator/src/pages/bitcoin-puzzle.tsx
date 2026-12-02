@@ -150,14 +150,23 @@ export default function BitcoinPuzzlePage() {
         throw new Error("The selected range must stay inside the original Start Hex and End Hex bounds.");
       }
 
-      const workerCount = Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
+      // Auto Block must scan strictly in ascending key order, one key at a time.
+      // Parallel workers are retained when Auto Block is disabled.
+      const workerCount = scanAutoBlock
+        ? 1
+        : Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
       const chunkSize = totalKeys / BigInt(workerCount);
       
       let totalSpeed = 0;
       let finishedWorkers = 0;
       const speedMap = new Map<Worker, number>();
 
-      const chunks = resume?.cursors?.length
+      // Older saved Auto Block sessions may contain several parallel cursors.
+      // Restart that one in-range block from its beginning rather than risk gaps
+      // when converting it to the new strictly sequential single-worker mode.
+      const canResumeCursors = resume?.cursors?.length &&
+        !(scanAutoBlock && resume.cursors.length > 1);
+      const chunks = canResumeCursors
         ? resume.cursors.map((cursor: string, i: number) => ({ start: BigInt('0x' + cursor), end: BigInt('0x' + resume.chunkEnds[i]) }))
         : Array.from({ length: workerCount }, (_, i) => {
             const chunkStart = startBig + BigInt(i) * chunkSize;
