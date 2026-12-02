@@ -7,6 +7,9 @@ import { sha256 } from '@noble/hashes/sha2.js';
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
 
+// 🛠️ المولد G (النقطة اللي كنزيدوها فـ كل خطوة)
+const G = secp256k1.ProjectivePoint.BASE;
+
 function bytesToBigInt(bytes: Uint8Array): bigint {
   let r = 0n;
   for (let i = 0; i < bytes.length; i++) r = (r << 8n) | BigInt(bytes[i]);
@@ -68,7 +71,7 @@ self.onmessage = async (event) => {
   let currentEnd = BigInt(`0x${endHex.replace(/^0x/i, "")}`);
   const blockSize = currentEnd - currentStart + 1n;
 
-  // 🛠️ جلب العناوين
+  // 🛠️ جلب العناوين من الداتابيز
   let dbAddresses: Set<string> = new Set();
   try {
     const response = await fetch('/api/get-all-addresses');
@@ -91,20 +94,32 @@ self.onmessage = async (event) => {
   let found = false;
 
   while (true) {
+    // 🛠️ 1. كنحسبو نقطة البداية ديال البلوك مرة وحدة (Scalar Multiplication)
+    let currentPoint = secp256k1.ProjectivePoint.fromPrivateKey(currentStart);
+
     for (let i = currentStart; i <= currentEnd; i++) {
       if (stopped) { self.postMessage({ type: 'exhausted' }); return; }
 
-      let privateKey = new Uint8Array(32);
-      let temp = i;
-      for (let j = 31; j >= 0; j--) { privateKey[j] = Number(temp & 0xffn); temp >>= 8n; }
+      let address: string;
 
-      const pubKey = secp256k1.getPublicKey(privateKey, !isEvm); 
-      const address = isEvm ? evmAddress(pubKey) : legacyBtcAddress(pubKey);
+      // 🛠️ 2. كنستخرجو المفتاح العمومي من النقطة الحالية
+      if (isEvm) {
+        const uncompressed = currentPoint.toRawBytes(false); // 65 bytes
+        const hash = keccak_256(uncompressed.subarray(1));
+        let hex = '';
+        for (let j = 12; j < 32; j++) hex += hash[j].toString(16).padStart(2, '0');
+        address = `0x${hex}`;
+      } else {
+        const compressed = currentPoint.toRawBytes(true); // 33 bytes
+        address = legacyBtcAddress(compressed);
+      }
 
-      // 🛠️ حيدنا privateKeyHex و privateKeyWif من الوسط
-      
+      // 🛠️ 3. المقارنة (Match)
       if (dbAddresses.has(isEvm ? address.toLowerCase() : address)) {
-        // 🛠️ حسبناهم هنا فقط
+        let privateKey = new Uint8Array(32);
+        let temp = i;
+        for (let j = 31; j >= 0; j--) { privateKey[j] = Number(temp & 0xffn); temp >>= 8n; }
+        
         const privateKeyHex = i.toString(16).padStart(64, '0');
         const privateKeyWif = isEvm ? `0x${privateKeyHex}` : privateKeyToWif(privateKey);
         
@@ -116,6 +131,9 @@ self.onmessage = async (event) => {
         break;
       }
 
+      // 🛠️ 4. السر هنا: Point Addition (النقطة التالية = الحالية + G)
+      currentPoint = currentPoint.add(G);
+      
       attempts++;
       if (attempts % 5000 === 0) {
         const elapsedMs = Math.max(1, Date.now() - startedAt);
