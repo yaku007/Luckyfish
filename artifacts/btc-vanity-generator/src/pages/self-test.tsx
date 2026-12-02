@@ -3,7 +3,7 @@ import { CheckCircle2, Play, ShieldCheck, XCircle, KeyRound } from 'lucide-react
 import { runPlutusSelfTest, type PlutusSelfTestResult } from '@/lib/plutus-self-test';
 
 const PUBLIC_TEST_PRIVATE_KEY = '0000000000000000000000000000000000000000000000000000000000000001';
-const SELF_TEST_API_URL = (import.meta.env.VITE_SELF_TEST_API_URL || 'https://luckyfish-self-test-cloud.yakusage007.workers.dev').replace(/\\/$/, '');
+const SELF_TEST_API_URL = (import.meta.env.VITE_SELF_TEST_API_URL || 'https://luckyfish-self-test-cloud.yakusage007.workers.dev').replace(/\/$/, '');
 
 export default function SelfTestPage() {
   const [results, setResults] = useState<PlutusSelfTestResult[]>([]);
