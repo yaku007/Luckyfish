@@ -66,14 +66,7 @@ self.onmessage = async (event) => {
   
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
   let currentEnd = BigInt(`0x${endHex.replace(/^0x/i, "")}`);
-  let blockStart = BigInt(`0x${(msg.blockStartHex || startHex).replace(/^0x/i, "")}`);
-  const rangeLimit = BigInt(`0x${(msg.rangeLimitHex || endHex).replace(/^0x/i, "")}`);
-  const blockStride = BigInt(`0x${msg.blockStrideHex || (currentEnd - currentStart + 1n).toString(16)}`);
-  const blockSize = currentEnd - blockStart + 1n;
-  if (currentStart < blockStart || currentEnd < currentStart || blockSize <= 0n || blockStride <= 0n || rangeLimit < currentEnd) {
-    self.postMessage({ type: 'error', message: 'Invalid Auto Block boundaries.' });
-    return;
-  }
+  const blockSize = currentEnd - currentStart + 1n;
 
   // 🛠️ جلب العناوين
   let dbAddresses: Set<string> = new Set();
@@ -130,7 +123,6 @@ self.onmessage = async (event) => {
           type: "progress", 
           speed: Math.floor((attempts / elapsedMs) * 1000), 
           currentKeyHex: i.toString(16),
-          blockStartHex: blockStart.toString(16),
           blockEnd: currentEnd.toString(16),
           workerIndex
         });
@@ -140,25 +132,13 @@ self.onmessage = async (event) => {
 
     if (found) return;
 
-    const nextBlockStart = blockStart + blockStride;
-    const nextBlockEnd = nextBlockStart + blockSize - 1n;
-    const hasNextBlock = autoBlock && nextBlockStart <= rangeLimit;
-    self.postMessage({
-      type: 'block_done',
-      blockStart: blockStart.toString(16),
-      blockEnd: currentEnd.toString(16),
-      nextStartHex: hasNextBlock ? nextBlockStart.toString(16) : undefined,
-      nextEndHex: hasNextBlock ? (nextBlockEnd > rangeLimit ? rangeLimit : nextBlockEnd).toString(16) : undefined,
-      workerIndex
-    });
+    self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16), workerIndex });
 
-    if (hasNextBlock) {
-      blockStart = nextBlockStart;
-      currentStart = blockStart;
-      currentEnd = nextBlockEnd > rangeLimit ? rangeLimit : nextBlockEnd;
+    if (autoBlock) {
+      currentStart = currentEnd + 1n;
+      currentEnd = currentStart + blockSize - 1n;
       await new Promise((resolve) => setTimeout(resolve, 50));
     } else {
-      // Auto Block is bounded by the user's original End Hex.
       self.postMessage({ type: 'exhausted' });
       return;
     }
