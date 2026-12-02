@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { ShieldCheck, Square, Wifi, WifiOff } from 'lucide-react';
 
-const BACKEND_URL = ((import.meta as any).env?.VITE_SELF_TEST_API_URL || '').replace(/\/$/, '');
+const BACKEND_URL = ((import.meta as any).env?.VITE_SELF_TEST_API_URL || 'https://luckyfish-self-test-cloud.yakusage007.workers.dev').replace(/\/$/, '');
 
 export default function SelfTestPage() {
   const [isRunning, setIsRunning] = useState(false);
