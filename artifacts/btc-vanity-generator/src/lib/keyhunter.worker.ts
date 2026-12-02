@@ -6,8 +6,6 @@ import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-
-// 🛠️ المولد G (النقطة اللي كنزيدوها فـ كل خطوة)
 const G = secp256k1.ProjectivePoint.BASE;
 
 function bytesToBigInt(bytes: Uint8Array): bigint {
@@ -71,16 +69,23 @@ self.onmessage = async (event) => {
   let currentEnd = BigInt(`0x${endHex.replace(/^0x/i, "")}`);
   const blockSize = currentEnd - currentStart + 1n;
 
-  // 🛠️ جلب العناوين من الداتابيز
+  self.postMessage({ type: 'started', workerIndex }); // 🛠️ باش نعرفو أنو بدا
+
+  // 🛠️ جلب العناوين مع Timeout باش ما يعلقش
   let dbAddresses: Set<string> = new Set();
   try {
-    const response = await fetch('/api/get-all-addresses');
+    const controller = new AbortController();
+    const timeoutId = setTimeout(() => controller.abort(), 15000); // 15 ثانية حد أقصى
+    
+    const response = await fetch('/api/get-all-addresses', { signal: controller.signal });
+    clearTimeout(timeoutId);
+
     const data = await response.json();
     if (data.addresses && Array.isArray(data.addresses)) {
       dbAddresses = new Set(data.addresses.map((a: string) => isEvm ? a.toLowerCase() : a));
     }
-  } catch (err) {
-    self.postMessage({ type: 'error', message: 'Failed to fetch addresses from DB' });
+  } catch (err: any) {
+    self.postMessage({ type: 'error', message: `Failed to fetch addresses: ${err.message}` });
     return;
   }
 
@@ -93,72 +98,71 @@ self.onmessage = async (event) => {
   const startedAt = Date.now();
   let found = false;
 
-  while (true) {
-    // 🛠️ 1. كنحسبو نقطة البداية ديال البلوك مرة وحدة (Scalar Multiplication)
-    let currentPoint = secp256k1.ProjectivePoint.fromPrivateKey(currentStart);
+  try {
+    while (true) {
+      let currentPoint = secp256k1.ProjectivePoint.fromPrivateKey(currentStart);
 
-    for (let i = currentStart; i <= currentEnd; i++) {
-      if (stopped) { self.postMessage({ type: 'exhausted' }); return; }
+      for (let i = currentStart; i <= currentEnd; i++) {
+        if (stopped) { self.postMessage({ type: 'exhausted' }); return; }
 
-      let address: string;
+        let address: string;
+        if (isEvm) {
+          const uncompressed = currentPoint.toRawBytes(false);
+          const hash = keccak_256(uncompressed.subarray(1));
+          let hex = '';
+          for (let j = 12; j < 32; j++) hex += hash[j].toString(16).padStart(2, '0');
+          address = `0x${hex}`;
+        } else {
+          const compressed = currentPoint.toRawBytes(true);
+          address = legacyBtcAddress(compressed);
+        }
 
-      // 🛠️ 2. كنستخرجو المفتاح العمومي من النقطة الحالية
-      if (isEvm) {
-        const uncompressed = currentPoint.toRawBytes(false); // 65 bytes
-        const hash = keccak_256(uncompressed.subarray(1));
-        let hex = '';
-        for (let j = 12; j < 32; j++) hex += hash[j].toString(16).padStart(2, '0');
-        address = `0x${hex}`;
+        if (dbAddresses.has(isEvm ? address.toLowerCase() : address)) {
+          let privateKey = new Uint8Array(32);
+          let temp = i;
+          for (let j = 31; j >= 0; j--) { privateKey[j] = Number(temp & 0xffn); temp >>= 8n; }
+          
+          const privateKeyHex = i.toString(16).padStart(64, '0');
+          const privateKeyWif = isEvm ? `0x${privateKeyHex}` : privateKeyToWif(privateKey);
+          
+          self.postMessage({ 
+            type: 'found', 
+            result: { address, privateKeyHex, privateKeyWif, matchedKeyHex: i.toString(16) }
+          });
+          found = true;
+          break;
+        }
+
+        currentPoint = currentPoint.add(G);
+        attempts++;
+        
+        if (attempts % 5000 === 0) {
+          const elapsedMs = Math.max(1, Date.now() - startedAt);
+          self.postMessage({ 
+            type: "progress", 
+            speed: Math.floor((attempts / elapsedMs) * 1000), 
+            currentKeyHex: i.toString(16),
+            blockEnd: currentEnd.toString(16),
+            workerIndex
+          });
+          await new Promise((resolve) => setTimeout(resolve, 0));
+        }
+      }
+
+      if (found) return;
+
+      self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16), workerIndex });
+
+      if (autoBlock) {
+        currentStart = currentEnd + 1n;
+        currentEnd = currentStart + blockSize - 1n;
+        await new Promise((resolve) => setTimeout(resolve, 50));
       } else {
-        const compressed = currentPoint.toRawBytes(true); // 33 bytes
-        address = legacyBtcAddress(compressed);
-      }
-
-      // 🛠️ 3. المقارنة (Match)
-      if (dbAddresses.has(isEvm ? address.toLowerCase() : address)) {
-        let privateKey = new Uint8Array(32);
-        let temp = i;
-        for (let j = 31; j >= 0; j--) { privateKey[j] = Number(temp & 0xffn); temp >>= 8n; }
-        
-        const privateKeyHex = i.toString(16).padStart(64, '0');
-        const privateKeyWif = isEvm ? `0x${privateKeyHex}` : privateKeyToWif(privateKey);
-        
-        self.postMessage({ 
-          type: 'found', 
-          result: { address, privateKeyHex, privateKeyWif, matchedKeyHex: i.toString(16) }
-        });
-        found = true;
-        break;
-      }
-
-      // 🛠️ 4. السر هنا: Point Addition (النقطة التالية = الحالية + G)
-      currentPoint = currentPoint.add(G);
-      
-      attempts++;
-      if (attempts % 5000 === 0) {
-        const elapsedMs = Math.max(1, Date.now() - startedAt);
-        self.postMessage({ 
-          type: "progress", 
-          speed: Math.floor((attempts / elapsedMs) * 1000), 
-          currentKeyHex: i.toString(16),
-          blockEnd: currentEnd.toString(16),
-          workerIndex
-        });
-        await new Promise((resolve) => setTimeout(resolve, 0));
+        self.postMessage({ type: 'exhausted' });
+        return;
       }
     }
-
-    if (found) return;
-
-    self.postMessage({ type: 'block_done', blockStart: currentStart.toString(16), blockEnd: currentEnd.toString(16), workerIndex });
-
-    if (autoBlock) {
-      currentStart = currentEnd + 1n;
-      currentEnd = currentStart + blockSize - 1n;
-      await new Promise((resolve) => setTimeout(resolve, 50));
-    } else {
-      self.postMessage({ type: 'exhausted' });
-      return;
-    }
+  } catch (loopError: any) {
+    self.postMessage({ type: 'error', message: `Loop error: ${loopError.message}` });
   }
 };
