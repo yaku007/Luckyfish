@@ -1,6 +1,8 @@
 import { useState } from 'react';
-import { CheckCircle2, Play, ShieldCheck, XCircle } from 'lucide-react';
+import { CheckCircle2, Play, ShieldCheck, XCircle, KeyRound } from 'lucide-react';
 import { runPlutusSelfTest, type PlutusSelfTestResult } from '@/lib/plutus-self-test';
+
+const PUBLIC_TEST_PRIVATE_KEY = '0000000000000000000000000000000000000000000000000000000000000001';
 
 export default function SelfTestPage() {
   const [results, setResults] = useState<PlutusSelfTestResult[]>([]);
@@ -51,6 +53,42 @@ export default function SelfTestPage() {
           <p className="subhead">
             Checks secp256k1 public-key derivation, HASH160, and Base58Check P2PKH address encoding.
           </p>
+
+          <article
+            aria-label="Public test private key"
+            style={{
+              margin: '16px 0',
+              padding: '16px',
+              border: '1px solid hsl(var(--border))',
+              borderRadius: '10px',
+              background: 'hsl(var(--muted) / 0.25)',
+              minWidth: 0,
+            }}
+          >
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', marginBottom: '10px' }}>
+              <KeyRound aria-hidden="true" size={18} />
+              <strong>Private Key — Public Test Vector</strong>
+              <span style={{ marginLeft: 'auto', fontSize: '11px', fontWeight: 700 }}>TEST ONLY</span>
+            </div>
+            <code
+              style={{
+                display: 'block',
+                padding: '12px',
+                borderRadius: '6px',
+                background: 'hsl(var(--background))',
+                overflowWrap: 'anywhere',
+                wordBreak: 'break-all',
+                fontSize: '13px',
+                lineHeight: 1.6,
+              }}
+            >
+              {PUBLIC_TEST_PRIVATE_KEY}
+            </code>
+            <p className="subhead" style={{ marginTop: '10px', fontSize: '12px' }}>
+              This is the publicly known scalar 1 used only for deterministic testing. It is NOT secret
+              and must never be used to protect funds or as a real wallet key.
+            </p>
+          </article>
 
           <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '10px', marginBottom: '15px' }}>
             <button
