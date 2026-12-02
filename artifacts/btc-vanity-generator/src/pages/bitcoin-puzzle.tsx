@@ -134,10 +134,16 @@ export default function BitcoinPuzzlePage() {
     try {
       const startBig = BigInt(`0x${scanStart.trim().replace(/^0x/i, '')}`);
       const endBig = BigInt(`0x${scanEnd.trim().replace(/^0x/i, '')}`);
+      const fullStartBig = BigInt(`0x${cleanHex(fullStartHex)}`);
+      const fullEndBig = BigInt(`0x${cleanHex(fullEndHex)}`);
       const totalKeys = endBig - startBig + 1n;
 
-      if (startBig < 1n || endBig < startBig || endBig >= PRIVATE_KEY_LIMIT || totalKeys <= 0n) {
-        throw new Error("The selected range must stay between the valid Start Hex and End Hex bounds.");
+      if (
+        startBig < 1n || endBig < startBig || endBig >= PRIVATE_KEY_LIMIT ||
+        fullStartBig < 1n || fullEndBig < fullStartBig || fullEndBig >= PRIVATE_KEY_LIMIT ||
+        startBig < fullStartBig || endBig > fullEndBig || totalKeys <= 0n
+      ) {
+        throw new Error("The selected range must stay inside the original Start Hex and End Hex bounds.");
       }
 
       const workerCount = Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
