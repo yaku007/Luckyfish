@@ -46,11 +46,23 @@ export default function BitcoinPuzzlePage() {
     try {
       const fullStart = BigInt(`0x${cleanHex(fullStartHex)}`);
       const fullEnd = BigInt(`0x${cleanHex(fullEndHex)}`);
-      const total = fullEnd - fullStart + 1n;
-      if (total <= 0n) return;
+      if (
+        fullStart < 1n ||
+        fullEnd < fullStart ||
+        !Number.isInteger(parts) ||
+        parts < 1 ||
+        !Number.isInteger(partIndex) ||
+        partIndex < 0 ||
+        partIndex >= parts
+      ) {
+        throw new Error('Invalid range or preset.');
+      }
 
-      const start = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
-      const end = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
+      const span = fullEnd - fullStart;
+      const start = partIndex === 0
+        ? fullStart
+        : fullStart + (span * BigInt(partIndex)) / BigInt(parts) + 1n;
+      const end = fullStart + (span * BigInt(partIndex + 1)) / BigInt(parts);
       const width = Math.max(cleanHex(fullStartHex).length, cleanHex(fullEndHex).length);
       setStartHex(formatHex(start, width));
       setEndHex(formatHex(end, width));
