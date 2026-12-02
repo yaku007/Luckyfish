@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from 'react';
 import { Zap, Sparkles } from 'lucide-react';
 import { MULTI_CHAIN_OPTIONS, type MultiChainName } from '@/lib/multichain';
+import { PRIVATE_KEY_LIMIT } from '@/lib/bitcoin';
 import { getSearchProgress, saveSearchProgress } from '@/lib/persistence';
 import './bitcoin-range-lookup.css';
 
@@ -44,16 +45,39 @@ export default function BitcoinPuzzlePage() {
 
   function applyRangePreset(parts: number, partIndex: number) {
     try {
-      const fullStart = BigInt(`0x${cleanHex(fullStartHex)}`);
-      const fullEnd = BigInt(`0x${cleanHex(fullEndHex)}`);
+      const startText = cleanHex(fullStartHex);
+      const endText = cleanHex(fullEndHex);
+      if (!/^[0-9a-f]{1,64}$/i.test(startText) || !/^[0-9a-f]{1,64}$/i.test(endText)) {
+        setNotice('Enter valid hexadecimal range values before choosing a preset.');
+        return;
+      }
+      const fullStart = BigInt(`0x${startText}`);
+      const fullEnd = BigInt(`0x${endText}`);
       const total = fullEnd - fullStart + 1n;
-      if (total <= 0n) return;
+      if (fullStart < 1n || fullEnd < fullStart || fullEnd >= PRIVATE_KEY_LIMIT) {
+        setNotice('The full range must stay inside the valid private-key limits.');
+        return;
+      }
+      if (!Number.isInteger(parts) || parts < 1 || !Number.isInteger(partIndex) || partIndex < 0 || partIndex >= parts || total < BigInt(parts)) {
+        setNotice('This range is too small to split into that many non-empty parts.');
+        return;
+      }
 
-      const start = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
-      const end = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
-      const width = Math.max(cleanHex(fullStartHex).length, cleanHex(fullEndHex).length);
+      const divisor = BigInt(parts);
+      const quotient = total / divisor;
+      const remainder = total % divisor;
+      const index = BigInt(partIndex);
+      const start = fullStart + index * quotient + (index < remainder ? index : remainder);
+      const partSize = quotient + (index < remainder ? 1n : 0n);
+      const end = start + partSize - 1n;
+      if (start < fullStart || end > fullEnd || start > end) {
+        setNotice('The selected part would fall outside the original range.');
+        return;
+      }
+      const width = Math.max(startText.length, endText.length);
       setStartHex(formatHex(start, width));
       setEndHex(formatHex(end, width));
+      setNotice('');
     } catch {
       setNotice('Enter valid hexadecimal range values before choosing a preset.');
     }
@@ -67,7 +91,7 @@ export default function BitcoinPuzzlePage() {
       const selectedEnd = BigInt(`0x${cleanHex(endHex)}`);
       const fullTotal = fullEnd - fullStart + 1n;
       const selectedTotal = selectedEnd - selectedStart + 1n;
-      if (fullTotal <= 0n || selectedTotal <= 0n || selectedStart < fullStart || selectedEnd > fullEnd) {
+      if (fullStart < 1n || fullEnd < fullStart || fullEnd >= PRIVATE_KEY_LIMIT || selectedTotal <= 0n || selectedStart < fullStart || selectedEnd > fullEnd || selectedStart < 1n || selectedEnd >= PRIVATE_KEY_LIMIT) {
         return { percent: '—', keys: 'Invalid range' };
       }
       const exponent = selectedTotal.toString(2).length - 1;
@@ -112,7 +136,9 @@ export default function BitcoinPuzzlePage() {
       const endBig = BigInt(`0x${scanEnd.trim().replace(/^0x/i, '')}`);
       const totalKeys = endBig - startBig + 1n;
 
-      if (totalKeys <= 0n) throw new Error("End must be >= Start");
+      if (startBig < 1n || endBig < startBig || endBig >= PRIVATE_KEY_LIMIT || totalKeys <= 0n) {
+        throw new Error("The selected range must stay between the valid Start Hex and End Hex bounds.");
+      }
 
       const workerCount = Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
       const chunkSize = totalKeys / BigInt(workerCount);
