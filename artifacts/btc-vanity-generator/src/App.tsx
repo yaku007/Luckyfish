@@ -244,9 +244,15 @@ function Home() {
       setNotice('Enter a valid full range first, then choose a range preset.');
       return;
     }
-    const total = fullEnd - fullStart + 1n;
-    const nextStart = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
-    const nextEnd = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
+    if (!Number.isInteger(parts) || parts < 1 || !Number.isInteger(partIndex) || partIndex < 0 || partIndex >= parts) {
+      setNotice('Invalid range preset.');
+      return;
+    }
+    const span = fullEnd - fullStart;
+    const nextStart = partIndex === 0
+      ? fullStart
+      : fullStart + (span * BigInt(partIndex)) / BigInt(parts) + 1n;
+    const nextEnd = fullStart + (span * BigInt(partIndex + 1)) / BigInt(parts);
     const width = Math.max(fullRangeStart.length, fullRangeEnd.length);
     setRangeStart(formatRangeHex(nextStart, width));
     setRangeEnd(formatRangeHex(nextEnd, width));
