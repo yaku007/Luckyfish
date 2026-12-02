@@ -24,7 +24,6 @@ export default function BitcoinPuzzlePage() {
   const [savedSession, setSavedSession] = useState<any>(null);
   const cursorsRef = useRef<string[]>([]);
   const chunkEndsRef = useRef<string[]>([]);
-  const blockStartsRef = useRef<string[]>([]);
 
   const workersRef = useRef<Worker[]>([]);
 
@@ -126,8 +125,6 @@ export default function BitcoinPuzzlePage() {
     setKeysPerSec(0);
     const scanStart = resume?.startHex || startHex;
     const scanEnd = resume?.endHex || endHex;
-    const scanFullStart = resume?.fullStartHex || fullStartHex;
-    const scanRangeLimit = resume?.rangeLimitHex || resume?.fullEndHex || (resume ? scanEnd : fullEndHex);
     const scanChain = resume?.chain || chain;
     const scanAutoBlock = resume?.autoBlock ?? autoBlock;
     setCurrentKey(scanStart);
@@ -137,10 +134,9 @@ export default function BitcoinPuzzlePage() {
     try {
       const startBig = BigInt(`0x${scanStart.trim().replace(/^0x/i, '')}`);
       const endBig = BigInt(`0x${scanEnd.trim().replace(/^0x/i, '')}`);
-      const fullStartBig = BigInt(`0x${cleanHex(scanFullStart)}`);
-      const fullEndBig = BigInt(`0x${cleanHex(scanRangeLimit)}`);
+      const fullStartBig = BigInt(`0x${cleanHex(fullStartHex)}`);
+      const fullEndBig = BigInt(`0x${cleanHex(fullEndHex)}`);
       const totalKeys = endBig - startBig + 1n;
-      const blockStride = resume?.blockStrideHex ? BigInt(`0x${resume.blockStrideHex}`) : totalKeys;
 
       if (
         startBig < 1n || endBig < startBig || endBig >= PRIVATE_KEY_LIMIT ||
@@ -150,23 +146,14 @@ export default function BitcoinPuzzlePage() {
         throw new Error("The selected range must stay inside the original Start Hex and End Hex bounds.");
       }
 
-      // Auto Block must scan strictly in ascending key order, one key at a time.
-      // Parallel workers are retained when Auto Block is disabled.
-      const workerCount = scanAutoBlock
-        ? 1
-        : Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
+      const workerCount = Number(totalKeys < BigInt(numThreads) ? totalKeys : BigInt(numThreads));
       const chunkSize = totalKeys / BigInt(workerCount);
       
       let totalSpeed = 0;
       let finishedWorkers = 0;
       const speedMap = new Map<Worker, number>();
 
-      // Older saved Auto Block sessions may contain several parallel cursors.
-      // Restart that one in-range block from its beginning rather than risk gaps
-      // when converting it to the new strictly sequential single-worker mode.
-      const canResumeCursors = resume?.cursors?.length &&
-        !(scanAutoBlock && resume.cursors.length > 1);
-      const chunks = canResumeCursors
+      const chunks = resume?.cursors?.length
         ? resume.cursors.map((cursor: string, i: number) => ({ start: BigInt('0x' + cursor), end: BigInt('0x' + resume.chunkEnds[i]) }))
         : Array.from({ length: workerCount }, (_, i) => {
             const chunkStart = startBig + BigInt(i) * chunkSize;
@@ -174,21 +161,7 @@ export default function BitcoinPuzzlePage() {
           });
       cursorsRef.current = chunks.map(chunk => chunk.start.toString(16));
       chunkEndsRef.current = chunks.map(chunk => chunk.end.toString(16));
-      blockStartsRef.current = chunks.map((chunk, i) => resume?.blockStarts?.[i] || chunk.start.toString(16));
-      const sessionBase = {
-        startHex: scanStart,
-        endHex: scanEnd,
-        fullStartHex: scanFullStart,
-        rangeLimitHex: scanRangeLimit,
-        blockStrideHex: blockStride.toString(16),
-        chain: scanChain,
-        autoBlock: scanAutoBlock,
-        blockStarts: [...blockStartsRef.current],
-        chunkEnds: [...chunkEndsRef.current],
-        cursors: [...cursorsRef.current],
-        timestamp: Date.now(),
-        completed: false
-      };
+      const sessionBase = { startHex: scanStart, endHex: scanEnd, chain: scanChain, autoBlock: scanAutoBlock, chunkEnds: chunkEndsRef.current, cursors: cursorsRef.current, timestamp: Date.now(), completed: false };
       void saveSearchProgress('bitcoin_puzzle_state', sessionBase);
 
       for (let i = 0; i < chunks.length; i++) {
@@ -211,32 +184,13 @@ export default function BitcoinPuzzlePage() {
             const workerIndex = message.workerIndex ?? i;
             cursorsRef.current[workerIndex] = message.currentKeyHex;
             if (message.blockEnd) chunkEndsRef.current[workerIndex] = message.blockEnd;
-            if (message.blockStartHex) blockStartsRef.current[workerIndex] = message.blockStartHex;
-            void saveSearchProgress('bitcoin_puzzle_state', {
-              ...sessionBase,
-              cursors: [...cursorsRef.current],
-              chunkEnds: [...chunkEndsRef.current],
-              blockStarts: [...blockStartsRef.current],
-              timestamp: Date.now()
-            });
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], chunkEnds: [...chunkEndsRef.current], timestamp: Date.now() });
           } else if (message.type === 'block_done') {
-            // Persist the next same-size block assigned to this worker, if one remains.
+            // Save the next block cursor so auto-block scans can resume accurately.
             const workerIndex = message.workerIndex ?? i;
-            if (message.nextStartHex && message.nextEndHex) {
-              cursorsRef.current[workerIndex] = message.nextStartHex;
-              chunkEndsRef.current[workerIndex] = message.nextEndHex;
-              blockStartsRef.current[workerIndex] = message.nextStartHex;
-            } else {
-              cursorsRef.current[workerIndex] = (BigInt('0x' + message.blockEnd) + 1n).toString(16);
-              chunkEndsRef.current[workerIndex] = message.blockEnd;
-            }
-            void saveSearchProgress('bitcoin_puzzle_state', {
-              ...sessionBase,
-              cursors: [...cursorsRef.current],
-              chunkEnds: [...chunkEndsRef.current],
-              blockStarts: [...blockStartsRef.current],
-              timestamp: Date.now()
-            });
+            cursorsRef.current[workerIndex] = (BigInt('0x' + message.blockEnd) + 1n).toString(16);
+            chunkEndsRef.current[workerIndex] = message.blockEnd;
+            void saveSearchProgress('bitcoin_puzzle_state', { ...sessionBase, cursors: [...cursorsRef.current], chunkEnds: [...chunkEndsRef.current], timestamp: Date.now() });
             setCurrentBlock(`Block: ${message.blockStart} → ${message.blockEnd}`);
           } else if (message.type === 'found') {
             setMatch(message.result);
@@ -271,9 +225,6 @@ export default function BitcoinPuzzlePage() {
           endHex: chunkEnd.toString(16),
           chain: scanChain,
           autoBlock: scanAutoBlock,
-          rangeLimitHex: fullEndBig.toString(16),
-          blockStrideHex: blockStride.toString(16),
-          blockStartHex: blockStartsRef.current[i],
           workerIndex: i,
         });
       }
@@ -402,9 +353,9 @@ export default function BitcoinPuzzlePage() {
             <span>Saved scan session found. Resume from your last saved progress?</span>
             <button type="button" onClick={() => {
               setStartHex(savedSession.startHex);
-              setFullStartHex(savedSession.fullStartHex || savedSession.startHex);
+              setFullStartHex(savedSession.startHex);
               setEndHex(savedSession.endHex);
-              setFullEndHex(savedSession.rangeLimitHex || savedSession.fullEndHex || savedSession.endHex);
+              setFullEndHex(savedSession.endHex);
               setChain(savedSession.chain || 'btc');
               setAutoBlock(Boolean(savedSession.autoBlock));
               const resumeData = savedSession;
