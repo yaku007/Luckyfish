@@ -171,17 +171,14 @@ function SiteHeader({ activePage, children }: { activePage: 'generator' | 'puzzl
   );
 }
 
-function getNextRange(endHex: string, batchSize: bigint, width: number, rangeLimitHex: string): { startHex: string; endHex: string } | null {
+function getNextRange(endHex: string, batchSize: bigint, width: number): { startHex: string; endHex: string } | null {
   const end = parseRangeHex(endHex);
-  const rangeLimit = parseRangeHex(rangeLimitHex);
-  if (end === null || rangeLimit === null || batchSize < 1n) return null;
+  if (end === null) return null;
   const nextStart = end + 1n;
   const maximumKey = PRIVATE_KEY_LIMIT - 1n;
-  const maximumEnd = rangeLimit < maximumKey ? rangeLimit : maximumKey;
-  if (nextStart > maximumEnd) return null;
-  const proposedEnd = nextStart + batchSize - 1n;
-  const nextEnd = proposedEnd > maximumEnd ? maximumEnd : proposedEnd;
-  return { startHex: formatRangeHex(nextStart, width), endHex: formatRangeHex(nextEnd, width) };
+  if (nextStart > maximumKey) return null;
+  const nextEnd = nextStart + batchSize - 1n;
+  return { startHex: formatRangeHex(nextStart, width), endHex: formatRangeHex(nextEnd > maximumKey ? maximumKey : nextEnd, width) };
 }
 
 function saveRangeResumeSettings(settings: RangeResumeSettings): boolean {
@@ -248,21 +245,8 @@ function Home() {
       return;
     }
     const total = fullEnd - fullStart + 1n;
-    if (!Number.isInteger(parts) || parts < 1 || !Number.isInteger(partIndex) || partIndex < 0 || partIndex >= parts || total < BigInt(parts)) {
-      setNotice("This range is too small to split into that many non-empty parts.");
-      return;
-    }
-    const divisor = BigInt(parts);
-    const quotient = total / divisor;
-    const remainder = total % divisor;
-    const index = BigInt(partIndex);
-    const nextStart = fullStart + index * quotient + (index < remainder ? index : remainder);
-    const partSize = quotient + (index < remainder ? 1n : 0n);
-    const nextEnd = nextStart + partSize - 1n;
-    if (nextStart < fullStart || nextEnd > fullEnd || nextStart > nextEnd) {
-      setNotice("The selected part would fall outside the original range.");
-      return;
-    }
+    const nextStart = fullStart + (total * BigInt(partIndex)) / BigInt(parts);
+    const nextEnd = fullStart + (total * BigInt(partIndex + 1)) / BigInt(parts) - 1n;
     const width = Math.max(fullRangeStart.length, fullRangeEnd.length);
     setRangeStart(formatRangeHex(nextStart, width));
     setRangeEnd(formatRangeHex(nextEnd, width));
@@ -271,18 +255,9 @@ function Home() {
   };
 
   const selectedRangeStats = (() => {
-    const fullStart = parseRangeHex(fullRangeStart);
-    const fullEnd = parseRangeHex(fullRangeEnd);
-    const selectedStart = parseRangeHex(rangeStart);
-    const selectedEnd = parseRangeHex(rangeEnd);
     const fullSize = getRangeSize(fullRangeStart, fullRangeEnd);
     const selectedSize = getRangeSize(rangeStart, rangeEnd);
-    if (
-      fullStart === null || fullEnd === null ||
-      selectedStart === null || selectedEnd === null ||
-      fullSize === null || selectedSize === null ||
-      selectedStart < fullStart || selectedEnd > fullEnd
-    ) {
+    if (fullSize === null || selectedSize === null || selectedSize > fullSize) {
       return { percent: '—', keys: 'Enter valid hex bounds' };
     }
     const percent = Number((selectedSize * 10000n) / fullSize) / 100;
@@ -478,20 +453,6 @@ function Home() {
       setNotice('Enter a valid low/high range before generating addresses.');
       return;
     }
-    if (generateOnly) {
-      const originalStart = parseRangeHex(fullRangeStart);
-      const originalEnd = parseRangeHex(fullRangeEnd);
-      const selectedStart = parseRangeHex(rangeStart);
-      const selectedEnd = parseRangeHex(rangeEnd);
-      if (
-        originalStart === null || originalEnd === null ||
-        selectedStart === null || selectedEnd === null ||
-        selectedStart < originalStart || selectedEnd > originalEnd
-      ) {
-        setNotice('The selected range must stay inside the original Low/High bounds.');
-        return;
-      }
-    }
     if (generateOnly && candidateRecords.length >= MAX_RECORDED_RANGE_CANDIDATES) {
       setSearchStatus('limit');
       setNotice(`The ${MAX_RECORDED_RANGE_CANDIDATES.toLocaleString()}-row display limit has been reached. Edit the range to start a new list.`);
@@ -609,7 +570,7 @@ function Home() {
             setNotice(`Generated ${totalRecordCount.toLocaleString()} addresses and private keys. The ${MAX_RECORDED_RANGE_CANDIDATES.toLocaleString()}-row display limit has been reached.`);
             setHistoryPage(Math.floor((totalRecordCount - 1) / historyPageSize));
           } else {
-            const nextRange = getNextRange(rangeEnd, runBatchSize, rangeWidth, fullRangeEnd);
+            const nextRange = getNextRange(rangeEnd, runBatchSize, rangeWidth);
             if (nextRange) {
               setRangeStart(nextRange.startHex);
               setRangeEnd(nextRange.endHex);
