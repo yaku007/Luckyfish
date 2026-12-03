@@ -65,7 +65,7 @@ self.onmessage = async (event) => {
   const { startHex, endHex, chain = 'btc', autoBlock = false, workerIndex = 0, addresses } = msg;
   const isEvm = chain && chain !== 'btc' && chain !== 'bitcoin';
   
-  // 🛠️ العناوين واصلة ديريكت من الصفحة
+  // 🛠️ هنا الـ Worker كياخد العناوين من الرسالة
   const dbAddresses = new Set(addresses.map((a: string) => isEvm ? a.toLowerCase() : a));
 
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
