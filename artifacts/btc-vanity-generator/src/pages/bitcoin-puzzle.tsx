@@ -21,9 +21,9 @@ export default function BitcoinPuzzlePage() {
   const [notice, setNotice] = useState('');
   const [searching, setSearching] = useState(false);
   const [savedSession, setSavedSession] = useState<any>(null);
-  
   const cursorsRef = useRef<string[]>([]);
   const chunkEndsRef = useRef<string[]>([]);
+
   const workersRef = useRef<Worker[]>([]);
 
   useEffect(() => {
@@ -47,13 +47,21 @@ export default function BitcoinPuzzlePage() {
       const fullStart = BigInt(`0x${cleanHex(fullStartHex)}`);
       const fullEnd = BigInt(`0x${cleanHex(fullEndHex)}`);
       if (
-        fullStart < 1n || fullEnd < fullStart || !Number.isInteger(parts) || parts < 1 ||
-        !Number.isInteger(partIndex) || partIndex < 0 || partIndex >= parts
+        fullStart < 1n ||
+        fullEnd < fullStart ||
+        !Number.isInteger(parts) ||
+        parts < 1 ||
+        !Number.isInteger(partIndex) ||
+        partIndex < 0 ||
+        partIndex >= parts
       ) {
         throw new Error('Invalid range or preset.');
       }
+
       const span = fullEnd - fullStart;
-      const start = partIndex === 0 ? fullStart : fullStart + (span * BigInt(partIndex)) / BigInt(parts) + 1n;
+      const start = partIndex === 0
+        ? fullStart
+        : fullStart + (span * BigInt(partIndex)) / BigInt(parts) + 1n;
       const end = fullStart + (span * BigInt(partIndex + 1)) / BigInt(parts);
       const width = Math.max(cleanHex(fullStartHex).length, cleanHex(fullEndHex).length);
       setStartHex(formatHex(start, width));
@@ -84,7 +92,7 @@ export default function BitcoinPuzzlePage() {
     }
   }
 
-  // 🛠️ زدنا async هنا باش نقدرو نجيبو العناوين
+  // 🛠️ هنا خاصنا نزيدو async باش نقدرو نجيبو العناوين
   async function handleSearch(event: FormEvent<HTMLFormElement>, resume?: any) {
     if (event && event.preventDefault) event.preventDefault();
     
@@ -113,7 +121,7 @@ export default function BitcoinPuzzlePage() {
     setNotice('Fetching addresses from database...');
 
     try {
-      // 🛠️ 1. جلب العناوين مرة وحدة فـ الصفحة باش ما نغلبوش Vercel
+      // 🛠️ 1. جلب العناوين مرة وحدة فـ الصفحة الرئيسية
       const dbRes = await fetch('/api/get-all-addresses');
       const dbData = await dbRes.json();
       
@@ -141,7 +149,6 @@ export default function BitcoinPuzzlePage() {
             const chunkStart = startBig + BigInt(i) * chunkSize;
             return { start: chunkStart, end: i === workerCount - 1 ? endBig : chunkStart + chunkSize - 1n };
           });
-          
       cursorsRef.current = chunks.map(chunk => chunk.start.toString(16));
       chunkEndsRef.current = chunks.map(chunk => chunk.end.toString(16));
       const sessionBase = { startHex: scanStart, endHex: scanEnd, chain: scanChain, autoBlock: scanAutoBlock, chunkEnds: chunkEndsRef.current, cursors: cursorsRef.current, timestamp: Date.now(), completed: false };
@@ -201,7 +208,7 @@ export default function BitcoinPuzzlePage() {
           }
         };
 
-        // 🛠️ 2. كنصيفطو العناوين للـ Worker
+        // 🛠️ 2. كنصيفطو العناوين للـ Worker مع النطاق
         worker.postMessage({
           type: 'scan',
           startHex: chunkStart.toString(16),
@@ -209,7 +216,7 @@ export default function BitcoinPuzzlePage() {
           chain: scanChain,
           autoBlock: scanAutoBlock,
           workerIndex: i,
-          addresses: dbData.addresses // 👈 هنا كنمرروهم
+          addresses: dbData.addresses // 👈 هنا كنمررو العناوين
         });
       }
     } catch (err: any) {
