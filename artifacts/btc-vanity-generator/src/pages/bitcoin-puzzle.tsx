@@ -92,7 +92,6 @@ export default function BitcoinPuzzlePage() {
     }
   }
 
-  // 🛠️ هنا خاصنا نزيدو async باش نقدرو نجيبو العناوين
   async function handleSearch(event: FormEvent<HTMLFormElement>, resume?: any) {
     if (event && event.preventDefault) event.preventDefault();
     
@@ -121,7 +120,6 @@ export default function BitcoinPuzzlePage() {
     setNotice('Fetching addresses from database...');
 
     try {
-      // 🛠️ 1. جلب العناوين مرة وحدة فـ الصفحة الرئيسية
       const dbRes = await fetch('/api/get-all-addresses');
       const dbData = await dbRes.json();
       
@@ -161,6 +159,15 @@ export default function BitcoinPuzzlePage() {
         const worker = new Worker(new URL('../lib/keyhunter.worker.ts', import.meta.url), { type: 'module' });
         workersRef.current.push(worker);
         speedMap.set(worker, 0);
+
+        // 🛠️ معالجة Crash الـ Worker
+        worker.onerror = (errorEvent) => {
+          setStatus('Error');
+          setSearching(false);
+          setNotice(`Worker crash: ${errorEvent.message}`);
+          workersRef.current.forEach(w => w.terminate());
+          workersRef.current = [];
+        };
 
         worker.onmessage = (event) => {
           const message = event.data;
@@ -208,7 +215,6 @@ export default function BitcoinPuzzlePage() {
           }
         };
 
-        // 🛠️ 2. كنصيفطو العناوين للـ Worker مع النطاق
         worker.postMessage({
           type: 'scan',
           startHex: chunkStart.toString(16),
@@ -216,7 +222,7 @@ export default function BitcoinPuzzlePage() {
           chain: scanChain,
           autoBlock: scanAutoBlock,
           workerIndex: i,
-          addresses: dbData.addresses // 👈 هنا كنمررو العناوين
+          addresses: dbData.addresses
         });
       }
     } catch (err: any) {
