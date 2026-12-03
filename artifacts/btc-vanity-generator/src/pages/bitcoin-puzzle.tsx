@@ -160,7 +160,6 @@ export default function BitcoinPuzzlePage() {
         workersRef.current.push(worker);
         speedMap.set(worker, 0);
 
-        // 🛠️ معالجة Crash الـ Worker
         worker.onerror = (errorEvent) => {
           setStatus('Error');
           setSearching(false);
