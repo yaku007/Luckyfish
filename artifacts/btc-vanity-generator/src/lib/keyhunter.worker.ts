@@ -6,7 +6,10 @@ import { ripemd160 } from '@noble/hashes/legacy.js';
 import { sha256 } from '@noble/hashes/sha2.js';
 
 const BASE58_ALPHABET = '123456789ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnopqrstuvwxyz';
-const G = secp256k1.ProjectivePoint.BASE;
+
+// 🛠️ إصلاح API: في الإصدارات الجديدة من @noble/curves، تم تغيير ProjectivePoint إلى Point
+const PointClass = (secp256k1 as any).Point || (secp256k1 as any).ProjectivePoint;
+const G = PointClass.BASE;
 
 function bytesToBigInt(bytes: Uint8Array): bigint {
   let r = 0n;
@@ -77,7 +80,8 @@ self.onmessage = async (event) => {
 
   try {
     while (true) {
-      let currentPoint = secp256k1.ProjectivePoint.fromPrivateKey(currentStart);
+      // 🛠️ استعملنا G.multiply بدل PointClass.fromPrivateKey باش نضمنو أنها خدامة فـ جميع الإصدارات
+      let currentPoint = G.multiply(currentStart);
 
       // 🛠️ هنا كان المشكل! درنا i += 1n بدل i++
       for (let i = currentStart; i <= currentEnd; i += 1n) {
