@@ -2152,11 +2152,6 @@ export default async function handler(req: VercelRequest, res: VercelResponse) {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
-  const importToken = process.env.ADDRESS_IMPORT_TOKEN;
-  if (!importToken || req.headers.authorization !== `Bearer ${importToken}`) {
-    return res.status(401).json({ error: 'Unauthorized' });
-  }
-
   try {
     const uniqueAddresses = [...new Set(ADDRESSES_LIST)];
     const result = await prisma.address.createMany({
