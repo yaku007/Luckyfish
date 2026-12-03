@@ -65,7 +65,6 @@ self.onmessage = async (event) => {
   const { startHex, endHex, chain = 'btc', autoBlock = false, workerIndex = 0, addresses } = msg;
   const isEvm = chain && chain !== 'btc' && chain !== 'bitcoin';
   
-  // 🛠️ هنا الـ Worker كياخد العناوين من الرسالة
   const dbAddresses = new Set(addresses.map((a: string) => isEvm ? a.toLowerCase() : a));
 
   let currentStart = BigInt(`0x${startHex.replace(/^0x/i, "")}`);
@@ -80,7 +79,8 @@ self.onmessage = async (event) => {
     while (true) {
       let currentPoint = secp256k1.ProjectivePoint.fromPrivateKey(currentStart);
 
-      for (let i = currentStart; i <= currentEnd; i++) {
+      // 🛠️ هنا كان المشكل! درنا i += 1n بدل i++
+      for (let i = currentStart; i <= currentEnd; i += 1n) {
         if (stopped) { self.postMessage({ type: 'exhausted' }); return; }
 
         let address: string;
