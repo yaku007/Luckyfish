@@ -33,7 +33,7 @@ const ADDRESSES_LIST = [
   "bc1qd4ysezhmypwty5dnw7c8nqy5h5nxg0xqsvaefd0qn5kq32vwnwqqgv4rzr",
   "1Ay8vMC7R1UbyCCZRVULMV7iQpHSAbguJP",
   "1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF",
-  "bc1q8yj0herd4r4yxszw3nkfvt53433thk0f5qst4g"
+  "bc1q8yj0herd4r4yxszw3nkfvt53433thk0f5qst4g",
   "1P5ZEDWTKTFGxQjZphgWPQUpe554WKDfHQ",
   "1FeexV6bAHb8ybZjqQMjJrcCrHGW9sb6uF",
   "1LdRcdxfbSnmCYYNdeYpUnztiYzVfBEQeC",
@@ -2147,32 +2147,31 @@ const ADDRESSES_LIST = [
 ];
 
 export default async function handler(req: VercelRequest, res: VercelResponse) {
+  if (req.method !== 'POST') {
+    res.setHeader('Allow', 'POST');
+    return res.status(405).json({ error: 'Method not allowed' });
+  }
+
+  const importToken = process.env.ADDRESS_IMPORT_TOKEN;
+  if (!importToken || req.headers.authorization !== `Bearer ${importToken}`) {
+    return res.status(401).json({ error: 'Unauthorized' });
+  }
+
   try {
-    // 🛠️ 1. نمسحو الجدول القديم كامل
-    await prisma.$executeRaw`DROP TABLE IF EXISTS "Address";`;
-
-    // 🛠️ 2. نعاودو نخلقو الجدول من جديد
-    await prisma.$executeRaw`
-      CREATE TABLE "Address" (
-        "id" SERIAL PRIMARY KEY,
-        "address" TEXT UNIQUE NOT NULL
-      );
-    `;
-
-    // 🛠️ 3. نحملو العناوين الجديدة
+    const uniqueAddresses = [...new Set(ADDRESSES_LIST)];
     const result = await prisma.address.createMany({
-      data: ADDRESSES_LIST.map(addr => ({ address: addr })),
+      data: uniqueAddresses.map(address => ({ address })),
       skipDuplicates: true,
     });
 
-    return res.status(200).send(`
-      <h1>✅ Database Reset & Seeded Successfully!</h1>
-      <p>Total addresses in list: <strong>${ADDRESSES_LIST.length}</strong></p>
-      <p>Successfully added: <strong>${result.count}</strong></p>
-      <p><strong>Includes 1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH?</strong> ${ADDRESSES_LIST.includes('1BgGZ9tcN4rm9KBzDn7KprQz87SZ26SAMH') ? '✅ YES (WILL MATCH)' : '❌ NO (WILL NOT MATCH)'}</p>
-    `);
-  } catch (error: any) {
-    console.error(error);
-    return res.status(500).json({ error: error.message });
+    return res.status(200).json({
+      addressesInFile: ADDRESSES_LIST.length,
+      uniqueAddressesInFile: uniqueAddresses.length,
+      inserted: result.count,
+      skippedAsDuplicates: uniqueAddresses.length - result.count,
+    });
+  } catch (error: unknown) {
+    console.error('Address import failed:', error);
+    return res.status(500).json({ error: 'Address import failed' });
   }
-  }
+}
